@@ -143,13 +143,18 @@ To complete the dependencies installation do this:
 
 ```shell
 cd /c/qlcplus
-$QTDIR/bin/windeployqt qlcplus.exe qlcplusengine.dll qlcplusui.dll qlcpluswebaccess.dll Plugins/dmxusb.dll
+$QTDIR/bin/windeployqt --no-compiler-runtime qlcplus.exe qlcplusengine.dll qlcplusui.dll qlcpluswebaccess.dll Plugins/dmxusb.dll
 ```
 
 If you're building QLC+ 5.x do this:
 
 ```shell
-$QTDIR/bin/windeployqt --qmldir /c/projects/qlcplus/qmlui/qml qlcplus5.exe qlcplusengine.dll Plugins/dmxusb.dll
+$QTDIR/bin/windeployqt --no-compiler-runtime --qmldir /c/projects/qlcplus/qmlui/qml qlcplus5.exe qlcplusengine.dll Plugins/dmxusb.dll
 ```
 
-`windeployqt` also takes care of the C++ runtime (`libc++.dll` and `libunwind.dll`), which it copies from the Qt LLVM-MinGW `bin` directory.
+**Why `--no-compiler-runtime`:** the C++ runtime (`libc++.dll` and `libunwind.dll`) is installed by `ninja install` from the MSYS2 CLANG64 toolchain, which is what QLC+ is built against. Qt's LLVM-MinGW kit bundles its own, older copies, and its `libc++.dll` does *not* export the unwind ABI. If `windeployqt` is allowed to overwrite the runtime with Qt's version, every executable fails to start with:
+
+```
+The procedure entry point _Unwind_Resume could not be located
+in the dynamic link library C:\qlcplus\qlcplus5.exe
+```
