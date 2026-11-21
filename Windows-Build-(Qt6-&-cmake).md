@@ -3,13 +3,15 @@
 Download the MSYS2 64bit installer from here: https://msys2.github.io/
 
 Follow the instructions of that page otherwise install it using all the defaults (in c:\msys64)<br>
-Open the MSYS2 MINGW64 shell and install the packages required to build QLC+, by typing:
+Open the MSYS2 UCRT64 shell and install the packages required to build QLC+, by typing:
 
 ```shell
 pacman -Su
-pacman -S make automake autoconf libtool mingw64/mingw-w64-x86_64-gcc mingw64/mingw-w64-x86_64-gcc-libs mingw64/mingw-w64-x86_64-cmake mingw64/mingw-w64-x86_64-ninja mingw-w64-x86_64-tools-git
-pacman -S mingw64/mingw-w64-x86_64-libmad mingw64/mingw-w64-x86_64-libsndfile mingw64/mingw-w64-x86_64-flac mingw64/mingw-w64-x86_64-fftw mingw64/mingw-w64-x86_64-libusb mingw64/mingw-w64-x86_64-python-lxml mingw64/mingw-w64-x86_64-nsis
+pacman -S make automake autoconf libtool mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gcc-libs mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-tools-git
+pacman -S mingw-w64-ucrt-x86_64-libsndfile mingw-w64-ucrt-x86_64-lame mingw-w64-ucrt-x86_64-flac mingw-w64-ucrt-x86_64-libusb mingw-w64-ucrt-x86_64-python-lxml mingw-w64-ucrt-x86_64-nsis
 ```
+
+**Note:** the MSYS2 MINGW64 environment is being phased out and some packages (e.g. libusb) are no longer available there. If you have an existing MINGW64 setup, switch to UCRT64.
 
 ## Install the Qt libraries
 
@@ -60,7 +62,7 @@ Extract the package contents for example to C:\projects\D2XXSDK<br>
 Edit `plugins/dmxusb/src/CMakeLists.txt` to point to the directory you picked:
 
 ```cmake
-FTD2XXDIR = C:/projects/D2XXSDK
+set(FTD2XXDIR "C:/projects/D2XXSDK")
 ```
 
 Since the SDK provided by ftdichip.com is not compatible with the MSYS2 system, it is necessary to manually create a compatible libftd2xx.a file that will be used at build time:
@@ -82,7 +84,7 @@ If you don't need the DMX USB plugin and would like to disable building it compl
 Now to compile QLC+ you first need to export a variable named `QTDIR` to link to the official Qt libraries:<br>
 ```shell
 # adapt the path to where your Qt libraries are installed
-export QTDIR=/c/projects/Qt/6.9.3/mingw_64
+export QTDIR=/c/projects/Qt/6.10.2/mingw_64
 ```
 
 Then build QLC+ like this:
@@ -106,5 +108,5 @@ $QTDIR/bin/windeployqt qlcplusengine.dll qlcplusui.dll qlcpluswebaccess.dll Plug
 If you're building QLC+ 5.x do this:
 
 ```shell
-$QTDIR/bin/windeployqt --qmldir $ROOT_DIR/qmlui/qml qlcplusengine.dll Plugins/dmxusb.dll qlcplus-qml.exe
+$QTDIR/bin/windeployqt --qmldir /c/projects/qlcplus/qmlui/qml qlcplusengine.dll Plugins/dmxusb.dll qlcplus5.exe
 ```
