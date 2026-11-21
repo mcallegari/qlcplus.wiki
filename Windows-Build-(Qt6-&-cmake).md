@@ -3,24 +3,56 @@
 Download the MSYS2 64bit installer from here: https://msys2.github.io/
 
 Follow the instructions of that page otherwise install it using all the defaults (in c:\msys64)<br>
-Open the MSYS2 UCRT64 shell and install the packages required to build QLC+, by typing:
+First update the whole system from the **MSYS2 MSYS** shell. Repeat the command until there is nothing left to do (the shell may close itself during the first update, which is normal):
 
 ```shell
-pacman -Su
-pacman -S make automake autoconf libtool mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gcc-libs mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-tools-git
-pacman -S mingw-w64-ucrt-x86_64-libsndfile mingw-w64-ucrt-x86_64-lame mingw-w64-ucrt-x86_64-flac mingw-w64-ucrt-x86_64-libusb mingw-w64-ucrt-x86_64-python-lxml mingw-w64-ucrt-x86_64-nsis
+pacman -Syu
 ```
 
-**Note:** the MSYS2 MINGW64 environment is being phased out and some packages (e.g. libusb) are no longer available there. If you have an existing MINGW64 setup, switch to UCRT64.
+Then open the **MSYS2 CLANG64** shell and install the packages required to build QLC+, by typing:
+
+```shell
+# toolchain
+pacman -S --needed mingw-w64-clang-x86_64-clang mingw-w64-clang-x86_64-llvm-tools \
+                   mingw-w64-clang-x86_64-tools mingw-w64-clang-x86_64-cmake \
+                   mingw-w64-clang-x86_64-ninja
+
+# QLC+ dependencies
+pacman -S --needed mingw-w64-clang-x86_64-libsndfile mingw-w64-clang-x86_64-lame \
+                   mingw-w64-clang-x86_64-flac mingw-w64-clang-x86_64-libusb \
+                   mingw-w64-clang-x86_64-python-lxml mingw-w64-clang-x86_64-nsis
+
+# helpers (these are MSYS packages, not clang64 ones)
+pacman -S --needed git wget unzip
+```
+
+A few notes on the package list:
+* `mingw-w64-clang-x86_64-tools` provides `gendef.exe`, needed by the DMX USB step below.
+* `mingw-w64-clang-x86_64-llvm-tools` provides `dlltool` and `windres`.
+* `mingw-w64-clang-x86_64-libsndfile` pulls in `flac`, `lame`, `libogg`, `libvorbis`, `mpg123` and `opus`, which together cover every audio DLL that gets packaged.
+* `cmake` already pulls in `ninja` and `pkgconf`, but listing them explicitly does no harm.
+* Optionally install `mingw-w64-clang-x86_64-ccache` to speed up repeated builds.
+
+**Note:** QLC+ on Windows is built with **Clang** in the MSYS2 CLANG64 environment. The older MINGW64 and UCRT64 environments (and their GCC toolchains) are no longer used.
 
 ## Install the Qt libraries
 
 The latest Qt version can be downloaded via online installers here: https://download.qt.io/official_releases/online_installers/<br>
-Make sure to select the latest Qt version for MinGW 64bit and the following additional libraries:
+Make sure to select the latest Qt version for **LLVM-MinGW 64bit** and the following additional libraries:
 * Qt Multimedia
 * Qt Serial Port
 * Qt Websockets
+* Qt Image Formats
 * Qt 3D (to build v5)
+
+**Important:** it must be the **LLVM-MinGW** kit, *not* the MinGW (GCC) one. The MSYS2 CLANG64 environment links against **libc++**, while Qt's `mingw_64` build uses GCC's libstdc++. The two are not ABI compatible, so mixing them produces a pile of link errors mentioning `std::__1::` types, for example:
+
+```
+ld.lld: error: undefined symbol: __declspec(dllimport) QTimer::singleShot(std::__1::chrono::duration<...>, ...)
+ld.lld: error: undefined symbol: __declspec(dllimport) __argc
+```
+
+`std::__1::` is libc++'s inline namespace, so if you see those, you picked the wrong Qt kit. The correct one installs into a directory named `llvm-mingw_64`.
 
 ## Acquire the QLC+ sources
 
@@ -44,14 +76,14 @@ git pull
 
 ### Debug or release mode
 
-If you are a developer and want to contribute to QLC+, the default settings will build a debug version of the program. Please note that a debug version is bigger than a release one and might have worse performances.
-If what you need is a production build, then you need to edit the main `CMakeLists.txt` file and change the line starting with
+By default QLC+ is configured as a development build, which implies a Debug build. Please note that a debug version is bigger than a release one and might have worse performances.
+If what you need is a production build, pass the build type on the CMake command line:
 
-```cmake
-set(CMAKE_BUILD_TYPE "Release" ... )
+```shell
+cmake -S . -B build -DCMAKE_PREFIX_PATH="$QTDIR/lib/cmake" -DCMAKE_BUILD_TYPE=Release
 ```
 
-Switch between `Debug` and `Release` depending on your needs.
+Alternatively, `-DDEVEL=OFF` marks the build as an official release (which also defaults the build type to Release, and drops the "GIT" marker from the version string).
 
 ## DMX USB Support
 
@@ -70,8 +102,10 @@ Since the SDK provided by ftdichip.com is not compatible with the MSYS2 system, 
 ```shell
 cd /c/projects/D2XXSDK/amd64
 gendef.exe - ftd2xx64.dll > ftd2xx.def
-dlltool -k --input-def ftd2xx.def --dllname ftd2xx64.dll --output-lib libftd2xx.a
+dlltool -m i386:x86-64 -k -d ftd2xx.def -D ftd2xx64.dll -l libftd2xx.a
 ```
+
+**Note:** in the CLANG64 environment `dlltool` is LLVM's `llvm-dlltool`, which does not accept binutils' long options (`--input-def`, `--dllname`, `--output-lib`). Use the short form shown above.
 
 If you don't need the DMX USB plugin and would like to disable building it completely, edit `<QLC>/plugins/CMakeLists.txt` and put a hash (#) on the line that includes the plugin, like this:
 
@@ -84,17 +118,24 @@ If you don't need the DMX USB plugin and would like to disable building it compl
 Now to compile QLC+ you first need to export a variable named `QTDIR` to link to the official Qt libraries:<br>
 ```shell
 # adapt the path to where your Qt libraries are installed
-export QTDIR=/c/projects/Qt/6.10.2/mingw_64
+export QTDIR=/c/projects/Qt/6.11.3/llvm-mingw_64
 ```
 
 Then build QLC+ like this:
 
 ```shell
 cd /c/projects/qlcplus
-mkdir build && cd build
-cmake -DCMAKE_PREFIX_PATH="$QTDIR/lib/cmake" ..
-ninja
-ninja install
+cmake -S . -B build -DCMAKE_PREFIX_PATH="$QTDIR/lib/cmake"
+ninja -C build
+ninja -C build install
+```
+
+To build QLC+ 5 (QML UI) instead, add `-Dqmlui=ON` to the `cmake` line. It is a good idea to use a separate build directory for it, so the two configurations don't overwrite each other:
+
+```shell
+cmake -S . -B build-qmlui -DCMAKE_PREFIX_PATH="$QTDIR/lib/cmake" -Dqmlui=ON
+ninja -C build-qmlui
+ninja -C build-qmlui install
 ```
 
 It will install QLC+ and all the basic required DLLs in `C:\qlcplus`.
@@ -102,11 +143,13 @@ To complete the dependencies installation do this:
 
 ```shell
 cd /c/qlcplus
-$QTDIR/bin/windeployqt qlcplusengine.dll qlcplusui.dll qlcpluswebaccess.dll Plugins/dmxusb.dll qlcplus.exe
+$QTDIR/bin/windeployqt qlcplus.exe qlcplusengine.dll qlcplusui.dll qlcpluswebaccess.dll Plugins/dmxusb.dll
 ```
 
 If you're building QLC+ 5.x do this:
 
 ```shell
-$QTDIR/bin/windeployqt --qmldir /c/projects/qlcplus/qmlui/qml qlcplusengine.dll Plugins/dmxusb.dll qlcplus5.exe
+$QTDIR/bin/windeployqt --qmldir /c/projects/qlcplus/qmlui/qml qlcplus5.exe qlcplusengine.dll Plugins/dmxusb.dll
 ```
+
+`windeployqt` also takes care of the C++ runtime (`libc++.dll` and `libunwind.dll`), which it copies from the Qt LLVM-MinGW `bin` directory.
